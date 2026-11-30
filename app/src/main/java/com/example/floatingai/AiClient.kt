@@ -8,18 +8,26 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 
-class AiClient(private val apiKey: String, private val model: String) {
+class AiClient(private val apiKey: String, modelName: String) {
+
+    // Nama model lama (claude-...) otomatis diganti ke model Gemini
+    private val model = modelName.takeIf { it.isNotBlank() && !it.startsWith("claude") }
+        ?: "gemini-3.5-flash-lite"
 
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val history = JSONArray()
 
+    private fun turn(role: String, text: String) = JSONObject()
+        .put("role", role)
+        .put("parts", JSONArray().put(JSONObject().put("text", text)))
+
     fun ask(prompt: String, onResult: (Result<String>) -> Unit) {
-        history.put(JSONObject().put("role", "user").put("content", prompt))
+        history.put(turn("user", prompt))
         io.execute {
             val result = runCatching { call() }
             result.onSuccess { text ->
-                history.put(JSONObject().put("role", "assistant").put("content", text))
+                history.put(turn("model", text))
             }.onFailure {
                 history.remove(history.length() - 1)
             }
@@ -32,19 +40,16 @@ class AiClient(private val apiKey: String, private val model: String) {
     }
 
     private fun call(): String {
-        val body = JSONObject()
-            .put("model", model)
-            .put("max_tokens", 1024)
-            .put("messages", history)
+        val body = JSONObject().put("contents", history)
 
-        val conn = (URL("https://api.anthropic.com/v1/messages").openConnection() as HttpURLConnection).apply {
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15000
             readTimeout = 60000
             doOutput = true
             setRequestProperty("content-type", "application/json")
-            setRequestProperty("x-api-key", apiKey)
-            setRequestProperty("anthropic-version", "2023-06-01")
+            setRequestProperty("x-goog-api-key", apiKey)
         }
         conn.outputStream.use { it.write(body.toString().toByteArray()) }
 
@@ -56,11 +61,17 @@ class AiClient(private val apiKey: String, private val model: String) {
                 .getOrDefault(text)
             error("Error $code: $msg")
         }
-        val content = JSONObject(text).getJSONArray("content")
+
+        val candidates = JSONObject(text).optJSONArray("candidates")
+        if (candidates == null || candidates.length() == 0) {
+            error("Tidak ada jawaban dari AI (mungkin diblokir filter).")
+        }
+        val parts = candidates.getJSONObject(0)
+            .optJSONObject("content")?.optJSONArray("parts")
+            ?: error("Jawaban kosong.")
         val sb = StringBuilder()
-        for (i in 0 until content.length()) {
-            val block = content.getJSONObject(i)
-            if (block.optString("type") == "text") sb.append(block.getString("text"))
+        for (i in 0 until parts.length()) {
+            sb.append(parts.getJSONObject(i).optString("text"))
         }
         return sb.toString().trim()
     }
