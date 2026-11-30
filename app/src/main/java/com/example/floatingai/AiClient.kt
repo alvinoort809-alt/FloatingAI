@@ -10,24 +10,24 @@ import java.util.concurrent.Executors
 
 class AiClient(private val apiKey: String, modelName: String) {
 
-    // Nama model lama (claude-...) otomatis diganti ke model Gemini
-    private val model = modelName.takeIf { it.isNotBlank() && !it.startsWith("claude") }
-        ?: "gemini-3.5-flash-lite"
+    // Nama model lama (claude-... / gemini-...) otomatis diganti ke model Groq
+    private val model = modelName.takeIf {
+        it.isNotBlank() && !it.startsWith("claude") && !it.startsWith("gemini")
+    } ?: "llama-3.3-70b-versatile"
 
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val history = JSONArray()
 
-    private fun turn(role: String, text: String) = JSONObject()
-        .put("role", role)
-        .put("parts", JSONArray().put(JSONObject().put("text", text)))
+    private fun msg(role: String, text: String) =
+        JSONObject().put("role", role).put("content", text)
 
     fun ask(prompt: String, onResult: (Result<String>) -> Unit) {
-        history.put(turn("user", prompt))
+        history.put(msg("user", prompt))
         io.execute {
             val result = runCatching { call() }
             result.onSuccess { text ->
-                history.put(turn("model", text))
+                history.put(msg("assistant", text))
             }.onFailure {
                 history.remove(history.length() - 1)
             }
@@ -40,16 +40,20 @@ class AiClient(private val apiKey: String, modelName: String) {
     }
 
     private fun call(): String {
-        val body = JSONObject().put("contents", history)
+        val body = JSONObject()
+            .put("model", model)
+            .put("max_tokens", 1024)
+            .put("messages", history)
 
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+        val conn = (URL("https://api.groq.com/openai/v1/chat/completions")
+            .openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15000
             readTimeout = 60000
             doOutput = true
             setRequestProperty("content-type", "application/json")
-            setRequestProperty("x-goog-api-key", apiKey)
+            setRequestProperty("authorization", "Bearer $apiKey")
+            setRequestProperty("user-agent", "FloatingAI/1.0")
         }
         conn.outputStream.use { it.write(body.toString().toByteArray()) }
 
@@ -57,22 +61,16 @@ class AiClient(private val apiKey: String, modelName: String) {
         val stream = if (code in 200..299) conn.inputStream else conn.errorStream
         val text = stream.bufferedReader().use { it.readText() }
         if (code !in 200..299) {
-            val msg = runCatching { JSONObject(text).getJSONObject("error").getString("message") }
+            val m = runCatching { JSONObject(text).getJSONObject("error").getString("message") }
                 .getOrDefault(text)
-            error("Error $code: $msg")
+            error("Error $code: $m")
         }
 
-        val candidates = JSONObject(text).optJSONArray("candidates")
-        if (candidates == null || candidates.length() == 0) {
-            error("Tidak ada jawaban dari AI (mungkin diblokir filter).")
-        }
-        val parts = candidates.getJSONObject(0)
-            .optJSONObject("content")?.optJSONArray("parts")
-            ?: error("Jawaban kosong.")
-        val sb = StringBuilder()
-        for (i in 0 until parts.length()) {
-            sb.append(parts.getJSONObject(i).optString("text"))
-        }
-        return sb.toString().trim()
+        val choices = JSONObject(text).optJSONArray("choices")
+        if (choices == null || choices.length() == 0) error("Tidak ada jawaban dari AI.")
+        return choices.getJSONObject(0)
+            .getJSONObject("message")
+            .optString("content")
+            .trim()
     }
 }
