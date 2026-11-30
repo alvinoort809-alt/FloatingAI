@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:background="@drawable/bg_panel">
+
+    <LinearLayout
+        android:id="@+id/header"
+        android:layout_width="match_parent" android:layout_height="40dp"
+        android:background="@drawable/bg_header"
+        android:gravity="center_vertical" android:paddingStart="12dp">
+        <TextView
+            android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="✦ AI  (seret di sini)"
+            android:textColor="#FFFFFF" android:textStyle="bold"/>
+        <TextView
+            android:id="@+id/btnMin"
+            android:layout_width="40dp" android:layout_height="match_parent"
+            android:gravity="center" android:text="–"
+            android:textColor="#FFFFFF" android:textSize="20sp"/>
+        <TextView
+            android:id="@+id/btnClose"
+            android:layout_width="40dp" android:layout_height="match_parent"
+            android:gravity="center" android:text="✕"
+            android:textColor="#FFFFFF" android:textSize="16sp"/>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/body"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="8dp">
+
+        <ScrollView
+            android:id="@+id/scroll"
+            android:layout_width="match_parent" android:layout_height="220dp">
+            <TextView
+                android:id="@+id/chat"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textColor="#111111" android:textSize="14sp"
+                android:textIsSelectable="true"
+                android:text="Halo! Ketik pertanyaan Anda."/>
+        </ScrollView>
+
+        <LinearLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:layout_marginTop="6dp">
+            <EditText
+                android:id="@+id/input"
+                android:layout_width="0dp" android:layout_height="wrap_content"
+                android:layout_weight="1" android:hint="Tanya AI..."
+                android:textColor="#111111" android:textColorHint="#888888"
+                android:maxLines="3"/>
+            <Button
+                android:id="@+id/btnSend"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:text="Kirim"/>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
